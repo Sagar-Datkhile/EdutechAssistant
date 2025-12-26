@@ -1,0 +1,17 @@
+Flask==2.3.3
+Flask-CORS==4.0.0
+Flask-SQLAlchemy==3.0.5
+Flask-JWT-Extended==4.5.2
+Flask-Bcrypt==1.0.1
+Flask-SocketIO==5.3.6
+PyPDF2==3.0.1
+requests==2.31.0
+python-dotenv==1.0.0
+reportlab==4.0.4
+Pillow==10.0.0
+huggingface_hub==0.17.3
+transformers==4.36.2
+torch==2.1.0
+matplotlib==3.7.2
+seaborn==0.12.2
+pandas==2.1.1

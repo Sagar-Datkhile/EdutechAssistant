@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Exam Management System</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card { background: white; padding: 20px; margin: 10px 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .header { background: #2563eb; color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+        .btn { padding: 10px 20px; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+        .btn-primary { background: #2563eb; color: white; }
+        .btn-success { background: #16a34a; color: white; }
+        .btn-danger { background: #dc2626; color: white; }
+        .btn:hover { opacity: 0.9; }
+        .form-group { margin: 15px 0; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group input, .form-group select, .form-group textarea { 
+            width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; 
+        }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; }
+        .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 20px; border-radius: 8px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .stat-number { font-size: 2em; font-weight: bold; color: #2563eb; }
+        .hidden { display: none; }
+        .alert { padding: 15px; margin: 10px 0; border-radius: 4px; }
+        .alert-success { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+        .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Simple data management
+        const getUsers = () => JSON.parse(localStorage.getItem('exam_users') || '[{"id":1,"username":"admin","email":"admin@example.com","password":"admin123","role":"admin","isOnline":false}]');
+        const saveUsers = (users) => localStorage.setItem('exam_users', JSON.stringify(users));
+        const getExams = () => JSON.parse(localStorage.getItem('exam_data') || '[]');
+        const saveExams = (exams) => localStorage.setItem('exam_data', JSON.stringify(exams));
+        const getAttempts = () => JSON.parse(localStorage.getItem('exam_attempts') || '[]');
+        const saveAttempts = (attempts) => localStorage.setItem('exam_attempts', JSON.stringify(attempts));
+
+        function App() {
+            const [currentUser, setCurrentUser] = useState(null);
+            const [currentView, setCurrentView] = useState('login');
+            const [message, setMessage] = useState('');
+
+            useEffect(() => {
+                const user = localStorage.getItem('current_user');
+                if (user) {
+                    setCurrentUser(JSON.parse(user));
+                    setCurrentView(JSON.parse(user).role === 'admin' ? 'admin' : 'student');
+                }
+            }, []);
+
+            const showMessage = (msg, type = 'success') => {
+                setMessage({ text: msg, type });
+                setTimeout(() => setMessage(''), 3000);
+            };
+
+            const login = (username, password) => {
+                const users = getUsers();
+                const user = users.find(u => u.username === username && u.password === password);
+                
+                if (user) {
+                    setCurrentUser(user);
+                    localStorage.setItem('current_user', JSON.stringify(user));
+                    setCurrentView(user.role === 'admin' ? 'admin' : 'student');
+                    showMessage(`Welcome ${user.username}!`);
+                } else {
+                    showMessage('Invalid credentials', 'error');
+                }
+            };
+
+            const register = (userData) => {
+                const users = getUsers();
+                
+                if (users.find(u => u.username === userData.username)) {
+                    showMessage('Username already exists', 'error');
+                    return;
+                }
+                
+                const newUser = {
+                    id: Date.now(),
+                    ...userData,
+                    isOnline: false
+                };
+                
+                users.push(newUser);
+                saveUsers(users);
+                showMessage('Registration successful! Please login.');
+                setCurrentView('login');
+            };
+
+            const logout = () => {
+                setCurrentUser(null);
+                localStorage.removeItem('current_user');
+                setCurrentView('login');
+                showMessage('Logged out successfully');
+            };
+
+            if (currentView === 'login') {
+                return <LoginForm onLogin={login} onRegister={() => setCurrentView('register')} />;
+            }
+
+            if (currentView === 'register') {
+                return <RegisterForm onRegister={register} onLogin={() => setCurrentView('login')} />;
+            }
+
+            return (
+                <div className="container">
+                    {message && (
+                        <div className={`alert alert-${message.type}`}>
+                            {message.text}
+                        </div>
+                    )}
+                    
+                    <div className="header">
+                        <h1>Exam Management System</h1>
+                        <p>Welcome, {currentUser.username} ({currentUser.role})</p>
+                        <button className="btn btn-danger" onClick={logout}>Logout</button>
+                    </div>
+
+                    {currentUser.role === 'admin' ? (
+                        <AdminDashboard user={currentUser} showMessage={showMessage} />
+                    ) : (
+                        <StudentDashboard user={currentUser} showMessage={showMessage} />
+                    )}
+                </div>
+            );
+        }
+
+        function LoginForm({ onLogin, onRegister }) {
+            const [username, setUsername] = useState('');
+            const [password, setPassword] = useState('');
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                onLogin(username, password);
+            };
+
+            return (
+                <div className="container">
+                    <div className="card" style={{maxWidth: '400px', margin: '100px auto'}}>
+                        <h2>Login</h2>
+                        <form onSubmit={handleSubmit}>
+                            <div className="form-group">
+                                <label>Username:</label>
+                                <input 
+                                    type="text" 
+                                    value={username} 
+                                    onChange={(e) => setUsername(e.target.value)}
+                                    placeholder="Enter username (try: admin)"
+                                    required 
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Password:</label>
+                                <input 
+                                    type="password" 
+                                    value={password} 
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    placeholder="Enter password (try: admin123)"
+                                    required 
+                                />
+                            </div>
+                            <button type="submit" className="btn btn-primary">Login</button>
+                            <button type="button" className="btn" onClick={onRegister}>Register</button>
+                        </form>
+                        <div style={{marginTop: '20px', padding: '10px', background: '#f0f0f0', borderRadius: '4px'}}>
+                            <strong>Demo Credentials:</strong><br/>
+                            Admin: admin / admin123<br/>
+                            Or register as a new student
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function RegisterForm({ onRegister, onLogin }) {
+            const [formData, setFormData] = useState({
+                username: '',
+                email: '',
+                password: '',
+                role: 'student'
+            });
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                onRegister(formData);
+            };
+
+            return (
+                <div className="container">
+                    <div className="card" style={{maxWidth: '400px', margin: '50px auto'}}>
+                        <h2>Register</h2>
+                        <form onSubmit={handleSubmit}>
+                            <div className="form-group">
+                                <label>Username:</label>
+                                <input 
+                                    type="text" 
+                                    value={formData.username} 
+                                    onChange={(e) => setFormData({...formData, username: e.target.value})}
+                                    required 
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Email:</label>
+                                <input 
+                                    type="email" 
+                                    value={formData.email} 
+                                    onChange={(e) => setFormData({...formData, email: e.target.value})}
+                                    required 
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Password:</label>
+                                <input 
+                                    type="password" 
+                                    value={formData.password} 
+                                    onChange={(e) => setFormData({...formData, password: e.target.value})}
+                                    required 
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Role:</label>
+                                <select 
+                                    value={formData.role} 
+                                    onChange={(e) => setFormData({...formData, role: e.target.value})}
+                                >
+                                    <option value="student">Student</option>
+                                    <option value="admin">Admin/Teacher</option>
+                                </select>
+                            </div>
+                            <button type="submit" className="btn btn-success">Register</button>
+                            <button type="button" className="btn" onClick={onLogin}>Back to Login</button>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
+        function AdminDashboard({ user, showMessage }) {
+            const [exams, setExams] = useState(getExams());
+            const [showCreateForm, setShowCreateForm] = useState(false);
+
+            const createExam = (examData) => {
+                const newExam = {
+                    id: Date.now(),
+                    ...examData,
+                    createdBy: user.id,
+                    createdAt: new Date().toISOString()
+                };
+                
+                const updatedExams = [...exams, newExam];
+                setExams(updatedExams);
+                saveExams(updatedExams);
+                showMessage('Exam created successfully!');
+                setShowCreateForm(false);
+            };
+
+            const users = getUsers();
+            const students = users.filter(u => u.role === 'student');
+
+            return (
+                <div>
+                    <div className="stats">
+                        <div className="stat-card">
+                            <div className="stat-number">{students.length}</div>
+                            <div>Total Students</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-number">{exams.length}</div>
+                            <div>Total Exams</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-number">{exams.filter(e => e.isActive !== false).length}</div>
+                            <div>Active Exams</div>
+                        </div>
+                    </div>
+
+                    <div className="card">
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px'}}>
+                            <h3>Exam Management</h3>
+                            <button 
+                                className="btn btn-primary" 
+                                onClick={() => setShowCreateForm(!showCreateForm)}
+                            >
+                                {showCreateForm ? 'Cancel' : 'Create New Exam'}
+                            </button>
+                        </div>
+
+                        {showCreateForm && <CreateExamForm onSubmit={createExam} />}
+
+                        <div className="grid">
+                            {exams.map(exam => (
+                                <ExamCard key={exam.id} exam={exam} showMessage={showMessage} />
+                            ))}
+                        </div>
+
+                        {exams.length === 0 && (
+                            <div style={{textAlign: 'center', padding: '40px', color: '#666'}}>
+                                <p>No exams created yet. Click "Create New Exam" to get started!</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        function CreateExamForm({ onSubmit }) {
+            const [formData, setFormData] = useState({
+                title: '',
+                description: '',
+                timeLimit: 60,
+                questions: [{ questionText: '', correctAnswer: '', points: 1 }]
+            });
+
+            const addQuestion = () => {
+                setFormData({
+                    ...formData,
+                    questions: [...formData.questions, { questionText: '', correctAnswer: '', points: 1 }]
+                });
+            };
+
+            const updateQuestion = (index, field, value) => {
+                const questions = [...formData.questions];
+                questions[index][field] = value;
+                setFormData({ ...formData, questions });
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                onSubmit(formData);
+            };
+
+            return (
+                <div className="card" style={{background: '#f8f9fa', border: '2px solid #dee2e6'}}>
+                    <h4>Create New Exam</h4>
+                    <form onSubmit={handleSubmit}>
+                        <div className="form-group">
+                            <label>Exam Title:</label>
+                            <input 
+                                type="text" 
+                                value={formData.title} 
+                                onChange={(e) => setFormData({...formData, title: e.target.value})}
+                                required 
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Description:</label>
+                            <textarea 
+                                value={formData.description} 
+                                onChange={(e) => setFormData({...formData, description: e.target.value})}
+                                rows="3"
+                            />
+                        </div>
+                        <div className="form-group">
+                            <label>Time Limit (minutes):</label>
+                            <input 
+                                type="number" 
+                                value={formData.timeLimit} 
+                                onChange={(e) => setFormData({...formData, timeLimit: parseInt(e.target.value)})}
+                                min="1"
+                            />
+                        </div>
+
+                        <h5>Questions:</h5>
+                        {formData.questions.map((question, index) => (
+                            <div key={index} style={{border: '1px solid #ddd', padding: '15px', margin: '10px 0', borderRadius: '4px'}}>
+                                <h6>Question {index + 1}</h6>
+                                <div className="form-group">
+                                    <label>Question Text:</label>
+                                    <textarea 
+                                        value={question.questionText} 
+                                        onChange={(e) => updateQuestion(index, 'questionText', e.target.value)}
+                                        required 
+                                        rows="2"
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Expected Answer:</label>
+                                    <textarea 
+                                        value={question.correctAnswer} 
+                                        onChange={(e) => updateQuestion(index, 'correctAnswer', e.target.value)}
+                                        required 
+                                        rows="2"
+                                    />
+                                </div>
+                                <div className="form-group">
+                                    <label>Points:</label>
+                                    <input 
+                                        type="number" 
+                                        value={question.points} 
+                                        onChange={(e) => updateQuestion(index, 'points', parseInt(e.target.value))}
+                                        min="1"
+                                    />
+                                </div>
+                            </div>
+                        ))}
+
+                        <button type="button" className="btn" onClick={addQuestion}>Add Question</button>
+                        <button type="submit" className="btn btn-success">Create Exam</button>
+                    </form>
+                </div>
+            );
+        }
+
+        function ExamCard({ exam, showMessage }) {
+            const assignToAllStudents = () => {
+                showMessage(`Exam "${exam.title}" assigned to all students!`);
+            };
+
+            return (
+                <div className="card">
+                    <h4>{exam.title}</h4>
+                    <p>{exam.description}</p>
+                    <p><strong>Time Limit:</strong> {exam.timeLimit} minutes</p>
+                    <p><strong>Questions:</strong> {exam.questions?.length || 0}</p>
+                    <p><strong>Created:</strong> {new Date(exam.createdAt).toLocaleDateString()}</p>
+                    <button className="btn btn-success" onClick={assignToAllStudents}>
+                        Assign to Students
+                    </button>
+                </div>
+            );
+        }
+
+        function StudentDashboard({ user, showMessage }) {
+            const exams = getExams();
+            const attempts = getAttempts().filter(a => a.studentId === user.id);
+            const completedAttempts = attempts.filter(a => a.isCompleted);
+
+            return (
+                <div>
+                    <div className="stats">
+                        <div className="stat-card">
+                            <div className="stat-number">{exams.length}</div>
+                            <div>Available Exams</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-number">{completedAttempts.length}</div>
+                            <div>Completed</div>
+                        </div>
+                        <div className="stat-card">
+                            <div className="stat-number">
+                                {completedAttempts.length > 0 
+                                    ? Math.round(completedAttempts.reduce((sum, a) => sum + (a.totalScore / a.maxScore * 100), 0) / completedAttempts.length)
+                                    : 0}%
+                            </div>
+                            <div>Average Score</div>
+                        </div>
+                    </div>
+
+                    <div className="card">
+                        <h3>Available Exams</h3>
+                        <div className="grid">
+                            {exams.map(exam => (
+                                <StudentExamCard 
+                                    key={exam.id} 
+                                    exam={exam} 
+                                    user={user} 
+                                    showMessage={showMessage}
+                                    hasAttempted={attempts.some(a => a.examId === exam.id)}
+                                />
+                            ))}
+                        </div>
+
+                        {exams.length === 0 && (
+                            <div style={{textAlign: 'center', padding: '40px', color: '#666'}}>
+                                <p>No exams available yet. Check back later!</p>
+                            </div>
+                        )}
+                    </div>
+
+                    {completedAttempts.length > 0 && (
+                        <div className="card">
+                            <h3>Recent Results</h3>
+                            {completedAttempts.map(attempt => {
+                                const exam = exams.find(e => e.id === attempt.examId);
+                                const percentage = (attempt.totalScore / attempt.maxScore * 100);
+                                return (
+                                    <div key={attempt.id} style={{padding: '10px', border: '1px solid #ddd', margin: '5px 0', borderRadius: '4px'}}>
+                                        <strong>{exam?.title || 'Unknown Exam'}</strong>
+                                        <div>Score: {attempt.totalScore}/{attempt.maxScore} ({percentage.toFixed(1)}%)</div>
+                                        <div>Completed: {new Date(attempt.completedAt).toLocaleString()}</div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function StudentExamCard({ exam, user, showMessage, hasAttempted }) {
+            const takeExam = () => {
+                if (hasAttempted) {
+                    showMessage('You have already taken this exam!', 'error');
+                    return;
+                }
+
+                // Simple exam simulation
+                const answers = [];
+                let totalScore = 0;
+                
+                exam.questions.forEach((question, index) => {
+                    const studentAnswer = prompt(`Question ${index + 1}: ${question.questionText}`);
+                    if (studentAnswer) {
+                        // Simple scoring: check if answer contains key words
+                        const correctWords = question.correctAnswer.toLowerCase().split(' ');
+                        const answerWords = studentAnswer.toLowerCase().split(' ');
+                        const matches = correctWords.filter(word => answerWords.some(aw => aw.includes(word)));
+                        const score = Math.min(question.points, Math.round((matches.length / correctWords.length) * question.points));
+                        
+                        totalScore += score;
+                        answers.push({
+                            questionId: index,
+                            answerText: studentAnswer,
+                            score: score
+                        });
+                    }
+                });
+
+                // Save attempt
+                const attempt = {
+                    id: Date.now(),
+                    examId: exam.id,
+                    studentId: user.id,
+                    startedAt: new Date().toISOString(),
+                    completedAt: new Date().toISOString(),
+                    totalScore: totalScore,
+                    maxScore: exam.questions.reduce((sum, q) => sum + q.points, 0),
+                    isCompleted: true,
+                    answers: answers
+                };
+
+                const attempts = getAttempts();
+                attempts.push(attempt);
+                saveAttempts(attempts);
+
+                showMessage(`Exam completed! Score: ${totalScore}/${attempt.maxScore} (${(totalScore/attempt.maxScore*100).toFixed(1)}%)`);
+                setTimeout(() => window.location.reload(), 2000);
+            };
+
+            return (
+                <div className="card">
+                    <h4>{exam.title}</h4>
+                    <p>{exam.description}</p>
+                    <p><strong>Questions:</strong> {exam.questions?.length || 0}</p>
+                    <p><strong>Time Limit:</strong> {exam.timeLimit} minutes</p>
+                    <button 
+                        className={`btn ${hasAttempted ? 'btn-danger' : 'btn-primary'}`}
+                        onClick={takeExam}
+                        disabled={hasAttempted}
+                    >
+                        {hasAttempted ? 'Already Taken' : 'Take Exam'}
+                    </button>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

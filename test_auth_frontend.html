@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auth Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 600px; margin: 0 auto; }
+        .form-group { margin: 10px 0; }
+        input, button { padding: 10px; margin: 5px; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .result { margin: 10px 0; padding: 10px; border-radius: 5px; }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Authentication Test Page</h1>
+        
+        <div class="form-group">
+            <h3>Test Backend Connection</h3>
+            <button onclick="testHealth()">Test Health Endpoint</button>
+            <div id="healthResult"></div>
+        </div>
+
+        <div class="form-group">
+            <h3>Test Registration</h3>
+            <input type="text" id="regUsername" placeholder="Username" value="testuser">
+            <input type="email" id="regEmail" placeholder="Email" value="test@example.com">
+            <input type="password" id="regPassword" placeholder="Password" value="test123">
+            <select id="regRole">
+                <option value="student">Student</option>
+                <option value="admin">Admin</option>
+            </select>
+            <button onclick="testRegistration()">Test Registration</button>
+            <div id="regResult"></div>
+        </div>
+
+        <div class="form-group">
+            <h3>Test Login</h3>
+            <input type="text" id="loginUsername" placeholder="Username" value="admin">
+            <input type="password" id="loginPassword" placeholder="Password" value="admin123">
+            <button onclick="testLogin()">Test Login</button>
+            <div id="loginResult"></div>
+        </div>
+
+        <div class="form-group">
+            <h3>Debug Info</h3>
+            <div id="debugInfo" class="info">
+                <p>Backend URL: http://localhost:5000/api</p>
+                <p>Frontend URL: http://localhost:3000</p>
+                <p>Check browser console (F12) for detailed logs</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5000/api';
+
+        function showResult(elementId, message, isSuccess = true) {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<div class="${isSuccess ? 'success' : 'error'}">${message}</div>`;
+        }
+
+        async function testHealth() {
+            try {
+                console.log('Testing health endpoint...');
+                const response = await fetch(`${API_BASE}/health`);
+                const data = await response.json();
+                
+                console.log('Health response:', data);
+                showResult('healthResult', `✓ Backend is healthy: ${data.message}`, true);
+            } catch (error) {
+                console.error('Health test failed:', error);
+                showResult('healthResult', `✗ Backend connection failed: ${error.message}`, false);
+            }
+        }
+
+        async function testRegistration() {
+            const userData = {
+                username: document.getElementById('regUsername').value,
+                email: document.getElementById('regEmail').value,
+                password: document.getElementById('regPassword').value,
+                role: document.getElementById('regRole').value
+            };
+
+            try {
+                console.log('Testing registration with:', userData);
+                
+                const response = await fetch(`${API_BASE}/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(userData)
+                });
+
+                const data = await response.json();
+                console.log('Registration response:', data);
+
+                if (response.ok) {
+                    showResult('regResult', `✓ Registration successful: ${data.message}`, true);
+                } else {
+                    showResult('regResult', `✗ Registration failed: ${data.error}`, false);
+                }
+            } catch (error) {
+                console.error('Registration test failed:', error);
+                showResult('regResult', `✗ Registration error: ${error.message}`, false);
+            }
+        }
+
+        async function testLogin() {
+            const credentials = {
+                username: document.getElementById('loginUsername').value,
+                password: document.getElementById('loginPassword').value
+            };
+
+            try {
+                console.log('Testing login with:', { username: credentials.username, password: '***' });
+                
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(credentials)
+                });
+
+                const data = await response.json();
+                console.log('Login response:', data);
+
+                if (response.ok) {
+                    showResult('loginResult', `✓ Login successful: Welcome ${data.user.username} (${data.user.role})`, true);
+                } else {
+                    showResult('loginResult', `✗ Login failed: ${data.error}`, false);
+                }
+            } catch (error) {
+                console.error('Login test failed:', error);
+                showResult('loginResult', `✗ Login error: ${error.message}`, false);
+            }
+        }
+
+        // Auto-test health on page load
+        window.onload = function() {
+            testHealth();
+        };
+    </script>
+</body>
+</html>
